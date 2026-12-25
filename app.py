@@ -1,333 +1,240 @@
 
 
-import streamlit as st
-import pandas as pd
-import re
-from urllib.parse import quote
-from datetime import date
 
-# =========================================
-# INSTAGRAM PROFILE EXPLORER
-# =========================================
+          
+    
+import streamlit as st
+import requests
+import pandas as pd
+from urllib.parse import quote
+import re
+
+# ==========================================
+# INSTAGRAM PROFILE SEARCH APPLICATION
+# ==========================================
 
 st.set_page_config(
-    page_title="Instagram Profile Explorer",
+    page_title="Instagram Profile Finder",
     page_icon="📸",
-    layout="wide",
-    initial_sidebar_state="expanded"
+    layout="wide"
 )
 
-# =========================================
-# CUSTOM DESIGN
-# =========================================
+st.title("📸 Instagram Profile Finder")
+st.write("Public profile search and organizer")
 
-st.markdown("""
-<style>
-.main-title {
-    font-size: 34px;
-    font-weight: 800;
-    text-align: center;
-}
-.subtitle {
-    text-align: center;
-    color: gray;
-}
-.profile-card {
-    padding: 15px;
-    border-radius: 12px;
-    border: 1px solid #cccccc;
-    margin-bottom: 10px;
-}
-</style>
-""", unsafe_allow_html=True)
+# ==========================================
+# SESSION STATE
+# ==========================================
 
-# =========================================
-# HEADER
-# =========================================
+if "results" not in st.session_state:
+    st.session_state.results = []
 
-st.markdown(
-    '<div class="main-title">📸 Instagram Profile Explorer</div>',
-    unsafe_allow_html=True
+# ==========================================
+# 1. INSTAGRAM CONNECTION
+# ==========================================
+
+st.header("1. Instagram Account Connection")
+
+st.write(
+    "Use Instagram's own login page. "
+    "Do not enter your Instagram password into this app."
 )
 
-st.markdown(
-    '<div class="subtitle">Instagram search and profile organizer</div>',
-    unsafe_allow_html=True
+st.link_button(
+    "Open Instagram Login",
+    "https://www.instagram.com/accounts/login/"
 )
+
+st.info(
+    "This button opens Instagram. It does not connect "
+    "an API session to this Streamlit application."
+)
+
+# ==========================================
+# 2. SEARCH DETAILS
+# ==========================================
 
 st.divider()
+st.header("2. Enter Search Details")
 
-# =========================================
-# SIDEBAR
-# =========================================
+name = st.text_input(
+    "Name or general keyword",
+    placeholder="Enter name or keyword"
+)
 
-st.sidebar.title("Navigation")
+place = st.text_input(
+    "Place",
+    placeholder="Enter city or state"
+)
 
-page = st.sidebar.radio(
-    "Select section",
+follower_range = st.selectbox(
+    "Follower range",
     [
-        "Home",
-        "Instagram Search",
-        "Username Organizer",
-        "Follower Range",
-        "Export Results",
-        "About"
+        "Any",
+        "1–1,000",
+        "1,001–5,000",
+        "5,001–10,000",
+        "10,001–50,000",
+        "Above 50,000"
     ]
 )
 
-# =========================================
-# SESSION DATA
-# =========================================
+st.caption(
+    "DOB-based identification of private individuals "
+    "is not supported."
+)
 
-if "profiles" not in st.session_state:
-    st.session_state.profiles = []
+# ==========================================
+# 3. PUBLIC SEARCH
+# ==========================================
 
-# =========================================
-# HOME
-# =========================================
+st.divider()
+st.header("3. Search Public Profiles")
 
-if page == "Home":
+if st.button("Search Instagram", use_container_width=True):
 
-    st.subheader("Welcome")
+    if not name.strip():
 
-    st.write("""
-    This application helps you organize Instagram profile
-    searches and save known usernames.
+        st.warning("Enter a search keyword.")
 
-    Features:
-    - Instagram search launcher
-    - Username organizer
-    - Public profile links
-    - Follower range categorization
-    - CSV export
-    """)
+    else:
 
-    c1, c2, c3 = st.columns(3)
-
-    c1.metric("Saved profiles", len(st.session_state.profiles))
-    c2.metric("Maximum display", "20")
-    c3.metric("Platform", "Instagram")
-
-    st.info(
-        "Instagram controls search suggestions and account visibility."
-    )
-
-# =========================================
-# INSTAGRAM SEARCH
-# =========================================
-
-elif page == "Instagram Search":
-
-    st.header("Instagram Search")
-
-    name = st.text_input(
-        "Name or general keyword",
-        placeholder="Enter name or keyword"
-    )
-
-    place = st.text_input(
-        "City or location keyword",
-        placeholder="Enter city or place"
-    )
-
-    st.caption(
-        "DOB-based identification of private individuals is not supported."
-    )
-
-    if st.button("Open Instagram Search", use_container_width=True):
-
-        if name.strip():
-
-            st.success("Search details prepared.")
-
-            st.write("Keyword:", name)
-
-            if place.strip():
-                st.write("Location:", place)
-
-            st.link_button(
-                "Open Instagram",
-                "https://www.instagram.com/explore/search/",
-                use_container_width=True
-            )
-
-            st.caption(
-                "Enter your search term in Instagram's search box."
-            )
-
-        else:
-            st.warning("Please enter a search keyword.")
-
-# =========================================
-# USERNAME ORGANIZER
-# =========================================
-
-elif page == "Username Organizer":
-
-    st.header("Username Organizer")
-
-    st.write(
-        "Add up to 20 usernames that you already know "
-        "or have permission to organize."
-    )
-
-    username = st.text_input(
-        "Instagram username",
-        placeholder="Example: username123"
-    )
-
-    account_type = st.selectbox(
-        "Account type",
-        ["Unknown", "Public", "Private"]
-    )
-
-    if st.button("Add Username"):
-
-        clean = username.strip().lstrip("@")
-
-        if not re.fullmatch(r"[A-Za-z0-9._]{1,30}", clean):
-            st.error("Enter a valid Instagram username.")
-
-        elif any(
-            p["username"].lower() == clean.lower()
-            for p in st.session_state.profiles
-        ):
-            st.warning("Username already exists.")
-
-        elif len(st.session_state.profiles) >= 20:
-            st.warning("Maximum of 20 saved usernames.")
-
-        else:
-            st.session_state.profiles.append({
-                "username": clean,
-                "account_type": account_type,
-                "followers": None
-            })
-
-            st.success("Username saved.")
-
-    st.divider()
-
-    for index, profile in enumerate(
-        st.session_state.profiles,
-        start=1
-    ):
-
-        st.markdown(
-            f"**{index}. @{profile['username']}**"
+        search_url = (
+            "https://www.instagram.com/explore/search/"
         )
 
-        st.write("Account type:", profile["account_type"])
+        st.success("Instagram search is ready.")
 
         st.link_button(
-            "Open Instagram Profile",
-            "https://www.instagram.com/"
-            + quote(profile["username"])
-            + "/"
-        )
-
-# =========================================
-# FOLLOWER RANGE
-# =========================================
-
-elif page == "Follower Range":
-
-    st.header("Follower Range Organizer")
-
-    follower_count = st.number_input(
-        "Enter publicly displayed follower count",
-        min_value=0,
-        max_value=1000000000,
-        value=0,
-        step=1
-    )
-
-    if st.button("Calculate Range"):
-
-        if follower_count <= 1000:
-            result = "1–1,000"
-
-        elif follower_count <= 5000:
-            result = "1,001–5,000"
-
-        elif follower_count <= 10000:
-            result = "5,001–10,000"
-
-        elif follower_count <= 50000:
-            result = "10,001–50,000"
-
-        else:
-            result = "Above 50,000"
-
-        st.success("Follower range: " + result)
-
-    st.caption(
-        "This categorizes a count you enter manually; "
-        "it does not retrieve or predict followers."
-    )
-
-# =========================================
-# EXPORT RESULTS
-# =========================================
-
-elif page == "Export Results":
-
-    st.header("Export Saved Profiles")
-
-    if st.session_state.profiles:
-
-        dataframe = pd.DataFrame(
-            st.session_state.profiles
-        )
-
-        st.dataframe(
-            dataframe,
+            "Open Instagram Search",
+            search_url,
             use_container_width=True
         )
 
-        csv_data = dataframe.to_csv(index=False)
+        st.write("Search keyword:", name)
 
-        st.download_button(
-            "Download CSV",
-            data=csv_data,
-            file_name="instagram_profiles.csv",
-            mime="text/csv"
+        if place.strip():
+            st.write("Place:", place)
+
+        st.write("Follower range:", follower_range)
+
+        st.info(
+            "Enter your keyword in Instagram's search box. "
+            "Instagram controls the results shown."
         )
 
+# ==========================================
+# 4. PROFILE SUGGESTIONS
+# ==========================================
+
+st.divider()
+st.header("4. Top 20 Profile Suggestions")
+
+st.write(
+    "Add usernames from eligible public search results "
+    "to organize and compare them."
+)
+
+profile_input = st.text_area(
+    "Instagram usernames (one per line)",
+    placeholder="username1\nusername2\nusername3"
+)
+
+if st.button("Prepare Top 20 Results"):
+
+    usernames = [
+        x.strip().lstrip("@")
+        for x in profile_input.splitlines()
+        if x.strip()
+    ]
+
+    valid = []
+
+    for username in usernames:
+
+        if re.fullmatch(
+            r"[A-Za-z0-9._]{1,30}",
+            username
+        ):
+
+            if username.lower() not in [
+                u.lower() for u in valid
+            ]:
+
+                valid.append(username)
+
+    valid = valid[:20]
+
+    st.session_state.results = valid
+
+    if valid:
+        st.success(
+            f"{len(valid)} usernames organized."
+        )
     else:
-        st.info("No usernames saved yet.")
+        st.warning("No valid usernames found.")
 
-# =========================================
-# ABOUT
-# =========================================
+# ==========================================
+# 5. DISPLAY RESULTS
+# ==========================================
 
-elif page == "About":
+if st.session_state.results:
 
-    st.header("About this application")
+    st.subheader("Matching profile links")
 
-    st.write("""
-    Instagram Profile Explorer is a profile-search
-    and username organization application.
+    data = []
 
-    Privacy and access limitations:
+    for index, username in enumerate(
+        st.session_state.results,
+        start=1
+    ):
 
-    1. It does not bypass private account settings.
-    2. It does not retrieve private posts.
-    3. It does not identify people through DOB matching.
-    4. Instagram controls its own search results.
-    5. Follower counts must be supplied or verified
-       through authorized data sources.
-    """)
+        link = (
+            "https://www.instagram.com/"
+            + quote(username)
+            + "/"
+        )
 
-    st.write("Built using Python and Streamlit.")
+        data.append({
+            "Rank": index,
+            "Username": "@" + username,
+            "Profile URL": link
+        })
 
-# =========================================
-# FOOTER
-# =========================================
+    df = pd.DataFrame(data)
+
+    st.dataframe(
+        df,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.download_button(
+        "Download results",
+        df.to_csv(index=False),
+        file_name="instagram_results.csv",
+        mime="text/csv"
+    )
+
+# ==========================================
+# 6. PRIVACY INFORMATION
+# ==========================================
 
 st.divider()
 
+st.header("Privacy and technical limitations")
+
+st.write("""
+1. Instagram login is handled by Instagram itself.
+2. This app does not collect your password.
+3. Instagram does not offer unrestricted search
+   across all ordinary accounts.
+4. Private profile content cannot be accessed.
+5. Follower counts are not automatically retrieved.
+6. Results are suggestions, not identity verification.
+""")
+
 st.caption(
-    "Instagram Profile Explorer | Python + Streamlit"
+    "Instagram Profile Finder | Python + Streamlit"
 )
 
